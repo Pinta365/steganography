@@ -46,29 +46,27 @@ export function isLossyFormat(format: string | null): boolean {
 
 /**
  * Gets a recommended output format based on input format
- * Always returns a lossless format to preserve pixel-domain embedding data
+ * Always recommends PNG: it is lossless in every runtime. WebP is not recommended because
+ * whether it is written losslessly depends on the runtime's encoder.
  */
 export function getRecommendedOutputFormat(inputFormat: string | null): {
     format: string;
     reason: string;
+    /** Always false. Kept for backward compatibility. */
     useWebP?: boolean;
 } {
-    const useWebP = typeof OffscreenCanvas !== "undefined";
-
     if (inputFormat && isLossyFormat(inputFormat)) {
         return {
-            format: useWebP ? "webp" : "png",
-            reason: `Original format (${inputFormat.toUpperCase()}) is lossy. Saving as ${
-                useWebP ? "WebP lossless" : "PNG"
-            } to preserve hidden data. File size may increase.`,
-            useWebP,
+            format: "png",
+            reason: `Original format (${inputFormat.toUpperCase()}) is lossy. Saving as PNG to preserve hidden data. File size may increase.`,
+            useWebP: false,
         };
     }
 
     return {
-        format: useWebP ? "webp" : "png",
-        reason: `${useWebP ? "WebP lossless" : "PNG"} format preserves hidden data perfectly.`,
-        useWebP,
+        format: "png",
+        reason: "PNG format preserves hidden data perfectly.",
+        useWebP: false,
     };
 }
 
@@ -658,6 +656,27 @@ export function embedTextInImage(
 }
 
 /**
+ * Reads the 4-byte length header and the text that follows it.
+ * The header is checked against the image capacity first: without hidden text it is
+ * random data, and trusting it could allocate gigabytes.
+ */
+function extractLengthPrefixedText(imageData: Uint8Array, bitDepth: number): string {
+    const capacityBytes = Math.floor((Math.floor(imageData.length / 4) * 3 * bitDepth) / 8);
+    const headerBytes = bitsToBytes(extractLSB(imageData, 32, bitDepth));
+    const messageLength = new DataView(headerBytes.buffer).getUint32(0, true);
+
+    if (messageLength > capacityBytes - 4) {
+        throw new Error(
+            `No valid hidden text found. Length header says ${messageLength} bytes, but the image can hold at most ` +
+                `${Math.max(0, capacityBytes - 4)} bytes. The image may not contain hidden text, or bitDepth may be wrong.`,
+        );
+    }
+
+    const messageBytes = bitsToBytes(extractLSB(imageData, messageLength * 8, bitDepth, 32));
+    return new TextDecoder("utf-8", { fatal: true }).decode(messageBytes);
+}
+
+/**
  * Helper: Extracts a text message from image data using LSB
  * Automatically handles bits-to-text conversion
  *
@@ -669,15 +688,7 @@ export function extractTextFromImage(
     imageData: Uint8Array,
     bitDepth: number = 1,
 ): string {
-    const headerBits = extractLSB(imageData, 32, bitDepth);
-    const headerBytes = bitsToBytes(headerBits);
-    const view = new DataView(headerBytes.buffer);
-    const messageLength = view.getUint32(0, true);
-
-    const messageBits = extractLSB(imageData, messageLength * 8, bitDepth, 32);
-    const messageBytes = bitsToBytes(messageBits);
-    const decoder = new TextDecoder("utf-8", { fatal: true });
-    return decoder.decode(messageBytes);
+    return extractLengthPrefixedText(imageData, bitDepth);
 }
 
 /**
@@ -1146,15 +1157,7 @@ export function extractTextFromImageFrames(
             throw new Error(`Frame index ${frameIndex} out of range. Total frames: ${multiFrameData.frames.length}`);
         }
 
-        const headerBits = extractLSB(frame.data, 32, bitDepth);
-        const headerBytes = bitsToBytes(headerBits);
-        const view = new DataView(headerBytes.buffer);
-        const messageLength = view.getUint32(0, true);
-
-        const messageBits = extractLSB(frame.data, messageLength * 8, bitDepth, 32);
-        const messageBytes = bitsToBytes(messageBits);
-        const decoder = new TextDecoder("utf-8", { fatal: true });
-        return decoder.decode(messageBytes);
+        return extractLengthPrefixedText(frame.data, bitDepth);
     }
 }
 

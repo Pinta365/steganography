@@ -126,7 +126,9 @@ console.log(extracted); // "Hidden message"
 - `"all"` - Embed the same message in all frames
 - `"split"` - Distribute message across frames (useful for large messages)
 
-````
+> **Note:** GIF is limited to 256 colors. Hidden data only survives when the image still fits in that palette after embedding, so it works for simple
+> graphics but not for photos or gradients. Verify by decoding the encoded file, or use a lossless format such as PNG.
+
 ## Capacity and Configuration
 
 ### Capacity Calculation
@@ -150,7 +152,7 @@ interface EncodeOptions {
     maxCoverLength?: number; // Max cover text size (default: 100KB)
     strictCapacity?: boolean; // Throw error vs warn (default: true)
 }
-````
+```
 
 **Image Functions** (`embedTextInImage`, `embedDataInImage`):
 
@@ -300,7 +302,7 @@ Encodes an Image object to file data.
   [@cross/image documentation](https://cross-image.56k.guru/) for format-specific option types:
   - PNG/APNG: `PNGEncoderOptions` (compressionLevel: 0-9, default: 6)
   - WebP: `WebPEncoderOptions` (quality: 1-100, lossless: boolean, default: quality: 90)
-  - TIFF: `TIFFEncoderOptions` (compression: "none" | "lzw" | "packbits" | "deflate", default: "lzw")
+  - TIFF: `TIFFEncoderOptions` (compression: "none" | "lzw" | "packbits" | "deflate", default: "none")
   - Other formats: See @cross/image types
 - **Returns**: `Promise<Uint8Array>` - Encoded image file data
 
@@ -505,10 +507,10 @@ Checks if a format is lossy (will destroy pixel-domain embedding data on re-enco
 
 #### `getRecommendedOutputFormat(inputFormat)`
 
-Gets a recommended output format based on input format.
+Gets a recommended output format based on input format. Always recommends PNG, which is lossless in every runtime.
 
 - **inputFormat** (`string | null`): Input format name
-- **Returns**: Object with `format`, `reason`, and optional `useWebP`
+- **Returns**: Object with `format`, `reason`, and `useWebP` (always `false`, kept for backward compatibility)
 
 ## License
 
