@@ -116,6 +116,7 @@ test("getRecommendedOutputFormat - recommends lossless for lossless input", () =
 
 test("getRecommendedOutputFormat - recommends PNG for JPEG input", () => {
     const result = getRecommendedOutputFormat("jpeg");
+    assertEquals(result.useWebP, false);
     assertEquals(result.format, "png");
     assert(result.reason.includes("lossy"));
 });

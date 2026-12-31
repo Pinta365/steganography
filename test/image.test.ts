@@ -1,15 +1,20 @@
 import { test } from "@cross/test";
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import {
     bitsToBytes,
     bytesToBits,
     calculateBitCapacity,
+    createImage,
+    decodeImage,
+    detectImageFormat,
     embedDataInImage,
     embedLSB,
     embedTextInImage,
+    encodeImage,
     extractDataFromImage,
     extractLSB,
     extractTextFromImage,
+    extractTextFromImageFrames,
     MAX_MESSAGE_LENGTH,
 } from "../mod.ts";
 
@@ -182,3 +187,29 @@ test("embedLSB - validates bit depth", () => {
         assert(error.message.includes("Bit depth"));
     }
 });
+
+test("extractTextFromImage - rejects an impossible length header", () => {
+    // Every LSB set: the header reads as 4294967295 bytes
+    const imageData = new Uint8Array(100 * 100 * 4).fill(255);
+    assertThrows(() => extractTextFromImage(imageData), Error, "No valid hidden text found");
+    assertThrows(
+        () => extractTextFromImageFrames({ width: 100, height: 100, frames: [{ width: 100, height: 100, data: imageData }] }),
+        Error,
+        "No valid hidden text found",
+    );
+});
+
+test("extractTextFromImage - message filling the whole capacity", () => {
+    const message = "x".repeat(calculateBitCapacity(20, 20) - 4);
+    const embedded = embedTextInImage(new Uint8Array(20 * 20 * 4).fill(128), message);
+    assertEquals(extractTextFromImage(embedded), message);
+});
+
+for (const format of ["png", "bmp", "tiff"]) {
+    test(`encodeImage and decodeImage - hidden text survives ${format}`, async () => {
+        const pixels = new Uint8Array(64 * 64 * 4).map((_, i) => i % 4 === 3 ? 255 : (i * 37) % 256);
+        const file = await encodeImage(createImage(64, 64, embedTextInImage(pixels, "hidden")), format);
+        assertEquals(detectImageFormat(file), format);
+        assertEquals(extractTextFromImage((await decodeImage(file)).data), "hidden");
+    });
+}
